@@ -416,7 +416,9 @@ const sentences = t => (String(t).match(/[^.!?]+[.!?]*/g)||[t]).map(s=>s.trim())
 let speakToken=0;
 const audioEl = new Audio();
 // say(): bagian berupa teks atau angka (jeda ms). Contoh: say(['Ini apa ya?', 1500, 'Kucing!'])
+let lastSpeakStart=0;
 function say(parts, onEnd){
+  let busy=false; try{ busy=speechSynthesis.speaking||speechSynthesis.pending; }catch(e){}
   hush(); const tok=++speakToken;
   const q=[]; (Array.isArray(parts)?parts:[parts]).forEach(p=>{ if(typeof p==='number'||(p&&typeof p==='object')) q.push(p); else sentences(p).forEach((s,k)=>{ if(k) q.push(320); q.push(s); }); });
   const pref=voicePref(); let i=0;
@@ -428,16 +430,20 @@ function say(parts, onEnd){
     try{
       let text=p, lang='id-ID', v=bestVoice();
       if(typeof p==='object'){ const fv=voiceFor(p.lang); if(fv){ text=p.t; lang=p.lang; v=fv; } else text=p.alt||p.t; }
-      const u=new SpeechSynthesisUtterance(text);
-      u.lang=lang; u.rate=lang==='id-ID'?pref.rate:Math.min(pref.rate,.75); u.pitch=lang==='id-ID'?pref.pitch:Math.min(pref.pitch,1.3);
-      if(v) u.voice=v; p=text;
-      let done=false; const fin=()=>{ if(done)return; done=true; setTimeout(next,220); };
-      u.onend=fin; u.onerror=fin;
-      setTimeout(fin, 900 + p.length*140/pref.rate); // cadangan bila onend tidak terpanggil (iOS)
-      speechSynthesis.speak(u);
+      const mk=(withVoice)=>{ const u=new SpeechSynthesisUtterance(text);
+        u.lang=lang; u.rate=lang==='id-ID'?pref.rate:Math.min(pref.rate,.75); u.pitch=lang==='id-ID'?pref.pitch:Math.min(pref.pitch,1.3);
+        if(withVoice&&v) u.voice=v; return u; };
+      p=text;
+      let done=false, started=false, retried=false; const fin=()=>{ if(done)return; done=true; setTimeout(next,220); };
+      const go=(u)=>{ u.onstart=()=>{ started=true; lastSpeakStart=Date.now(); }; u.onend=fin;
+        // iOS: beberapa suara (Enhanced) gagal jika dipilih langsung -> ulangi dengan suara bawaan bahasa
+        u.onerror=(ev)=>{ if(!started&&!retried&&v&&!(ev&&/interrupted|canceled/.test(ev.error))){ retried=true; try{ speechSynthesis.speak(mk(false)); return; }catch(e){} } fin(); };
+        try{ speechSynthesis.resume(); }catch(e){} speechSynthesis.speak(u); };
+      setTimeout(fin, 1500 + p.length*150/pref.rate); // cadangan bila onend tidak terpanggil (iOS)
+      go(mk(true));
     }catch(e){ next(); }
   };
-  next();
+  if(busy) setTimeout(next,150); else next();
 }
 const speak = t => say(t);
 function hush(){ speakToken++; try{ speechSynthesis.cancel(); }catch(e){} try{ audioEl.pause(); }catch(e){} }
@@ -576,7 +582,7 @@ const MILESTONE = {
 };
 
 // ---------- Catatan aktivitas (untuk laporan orang tua) ----------
-const APP_VERSION='1.4';
+const APP_VERSION='1.4.1';
 function act(type, val){
   const a=S.get('act',{}); const t=today(); const d=a[t]||(a[t]={v:{},done:0,stars:0,L:[],H:[],stk:0});
   if(type==='view'){ d.v[val]=(d.v[val]||0)+1; }
@@ -2161,7 +2167,10 @@ const PTAB = {
   $('#pitch').oninput=e=>{ $('#pv').textContent=(+e.target.value).toFixed(2); save({pitch:+e.target.value}); };
   $('#vname').onchange=e=>save({name:e.target.value});
   $('#ajak').onchange=e=>S.set('ajak',e.target.checked);
-  $('#test').onclick=()=>say(['Halo, teman-teman!', 400, 'Lihat ini... kucing!', 900, 'Kucing bilang apa ya?', 1800, 'Meong, meong!', ...repeatAfter('Kucing')]);
+  $('#test').onclick=()=>{ const t0=Date.now(); const info=$('#testinfo')||(()=>{ const d=document.createElement('p'); d.id='testinfo'; d.className='note'; d.style.margin='8px 4px'; $('#test').after(d); return d; })();
+   const v=bestVoice(); info.textContent='Suara dipakai: '+(v?v.name+' ('+v.lang+')':'bawaan HP')+'…';
+   setTimeout(()=>{ if(lastSpeakStart<t0) info.innerHTML='⚠️ Suara tidak keluar. Cek: 1) tombol <b>senyap</b> di samping iPhone (matikan mode senyap), 2) volume HP, 3) pilih suara <b>Otomatis</b> lalu coba lagi, 4) tutup aplikasi sepenuhnya lalu buka lagi.'; else info.textContent='✅ Suara jalan: '+(v?v.name:'bawaan HP'); },2500);
+   say(['Halo, teman-teman!', 400, 'Lihat ini... kucing!', 900, 'Kucing bilang apa ya?', 1800, 'Meong, meong!', ...repeatAfter('Kucing')]); };
   $('#rsel').onchange=e=>{ S.set('recSel',e.target.value); PTAB.suara(e.target.value); };
   const drawRec=async()=>{
     const keys=new Set(await REC.keys());
