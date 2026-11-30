@@ -1,0 +1,36 @@
+<!DOCTYPE html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tes Suara · Taman Ceria</title>
+<style>body{font-family:-apple-system,system-ui,sans-serif;margin:0;padding:16px;background:#FFF9EE;color:#2B2118}
+h1{font-size:22px;margin:4px 0 12px}button{display:block;width:100%;font-size:17px;font-weight:700;padding:14px;margin:8px 0;border:0;border-radius:14px;background:#4FB3FF;color:#fff}
+button.v{background:#fff;color:#2B2118;border:2px solid #4FB3FF;text-align:left;font-size:15px;padding:10px 12px}
+#info{background:#fff;border-radius:12px;padding:10px 12px;font-size:14px;line-height:1.5}
+#log{background:#222;color:#9EF;border-radius:12px;padding:10px;font:12px/1.5 ui-monospace,monospace;white-space:pre-wrap;min-height:120px;margin-top:10px}</style></head>
+<body><h1>🔧 Tes Suara Taman Ceria</h1>
+<div id="info">Memeriksa...</div>
+<button id="b1">1️⃣ Tes suara bawaan (tanpa memilih suara)</button>
+<button id="b2">2️⃣ Tes suara bahasa Indonesia</button>
+<div id="vl"></div>
+<div id="log"></div>
+<p style="font-size:13px;color:#666">Pastikan mode senyap mati dan volume besar. Jika ada masalah, kirim tangkapan layar halaman ini.</p>
+<script>
+const log=t=>{ document.getElementById('log').textContent+=new Date().toLocaleTimeString()+'  '+t+'\n'; };
+const ok='speechSynthesis' in window;
+const mode=(navigator.standalone||matchMedia('(display-mode: standalone)').matches)?'Aplikasi layar utama':'Browser';
+function info(){ const vs=ok?speechSynthesis.getVoices():[]; const id=vs.filter(v=>/^id/i.test(v.lang));
+  document.getElementById('info').innerHTML=`Mode: <b>${mode}</b><br>Fitur suara: <b>${ok?'ada':'TIDAK ADA'}</b><br>Jumlah suara: <b>${vs.length}</b> · Indonesia: <b>${id.length}</b><br><small>${navigator.userAgent.replace(/Mozilla\/5.0 /,'')}</small>`;
+  document.getElementById('vl').innerHTML=id.map((v,i)=>`<button class="v" data-i="${vs.indexOf(v)}">🔊 ${v.name} · ${v.lang}${v.localService?'':' (online)'}</button>`).join('');
+  document.querySelectorAll('[data-i]').forEach(b=>b.onclick=()=>speak('Halo, aku '+vs[+b.dataset.i].name+'. Ayo belajar bersama!',vs[+b.dataset.i])); }
+function speak(text,voice,lang){
+  if(!ok){ log('speechSynthesis tidak tersedia'); return; }
+  try{ speechSynthesis.cancel(); }catch(e){}
+  const u=new SpeechSynthesisUtterance(text); if(lang) u.lang=lang; if(voice){ u.voice=voice; u.lang=voice.lang; } u.rate=.9;
+  u.onstart=()=>log('▶️ mulai bicara'); u.onend=()=>log('✅ selesai'); u.onerror=e=>log('❌ error: '+(e.error||'?'));
+  log('meminta bicara: '+(voice?voice.name:(lang||'bawaan'))+' | speaking='+speechSynthesis.speaking+' pending='+speechSynthesis.pending+' paused='+speechSynthesis.paused);
+  speechSynthesis.speak(u); try{ speechSynthesis.resume(); }catch(e){}
+  setTimeout(()=>log('setelah 2 dtk: speaking='+speechSynthesis.speaking+' pending='+speechSynthesis.pending),2000);
+}
+document.getElementById('b1').onclick=()=>speak('Halo! Ini tes suara Taman Ceria.');
+document.getElementById('b2').onclick=()=>speak('Halo teman-teman! Ayo belajar bersama Tunas.',null,'id-ID');
+info(); if(ok){ speechSynthesis.onvoiceschanged=info; setTimeout(info,800); setTimeout(info,2500); }
+log('siap. mode: '+mode);
+</script></body></html>

@@ -418,8 +418,7 @@ const audioEl = new Audio();
 // say(): bagian berupa teks atau angka (jeda ms). Contoh: say(['Ini apa ya?', 1500, 'Kucing!'])
 let lastSpeakStart=0;
 function say(parts, onEnd){
-  let busy=false; try{ busy=speechSynthesis.speaking||speechSynthesis.pending; }catch(e){}
-  hush(); const tok=++speakToken;
+    hush(); const tok=++speakToken;
   const q=[]; (Array.isArray(parts)?parts:[parts]).forEach(p=>{ if(typeof p==='number'||(p&&typeof p==='object')) q.push(p); else sentences(p).forEach((s,k)=>{ if(k) q.push(320); q.push(s); }); });
   const pref=voicePref(); let i=0;
   const next=()=>{
@@ -443,8 +442,12 @@ function say(parts, onEnd){
       go(mk(true));
     }catch(e){ next(); }
   };
-  if(busy) setTimeout(next,150); else next();
+  next();
 }
+// iOS: suara baru boleh keluar setelah ada sentuhan pertama -> "buka kunci" mesin suara saat layar pertama kali disentuh
+let speechUnlocked=false;
+function unlockSpeech(){ if(speechUnlocked) return; speechUnlocked=true; try{ speechSynthesis.cancel(); const u=new SpeechSynthesisUtterance(' '); u.volume=0; u.lang='id-ID'; speechSynthesis.speak(u); speechSynthesis.resume(); }catch(e){} }
+['touchend','click'].forEach(ev=>document.addEventListener(ev,unlockSpeech,{capture:true,passive:true}));
 const speak = t => say(t);
 function hush(){ speakToken++; try{ speechSynthesis.cancel(); }catch(e){} try{ audioEl.pause(); }catch(e){} }
 function playBlob(blob, onEnd){
@@ -582,7 +585,7 @@ const MILESTONE = {
 };
 
 // ---------- Catatan aktivitas (untuk laporan orang tua) ----------
-const APP_VERSION='1.4.1';
+const APP_VERSION='1.4.2';
 function act(type, val){
   const a=S.get('act',{}); const t=today(); const d=a[t]||(a[t]={v:{},done:0,stars:0,L:[],H:[],stk:0});
   if(type==='view'){ d.v[val]=(d.v[val]||0)+1; }
@@ -2153,6 +2156,7 @@ const PTAB = {
     <label class="f" style="margin-top:8px">Suara<select id="vname"><option value="">Otomatis (terbaik)</option>${vs.map(v=>`<option ${v.name===pref.name?'selected':''}>${esc(v.name)}</option>`).join('')}</select></label>
     <label class="ms" style="margin-top:6px"><input type="checkbox" id="ajak" ${S.get('ajak',true)?'checked':''}><span><b>Ajak anak menirukan</b><br><span class="note">Gaya guru PAUD: "Ayo ikuti aku... Kucing!", lalu diberi jeda untuk menjawab dan dipuji.</span></span></label>
     <button class="btn" id="test" style="margin-top:10px">🔊 Coba suara</button>
+    <a class="btn ghost" href="tes-suara.html" target="_blank" style="display:block;text-align:center;text-decoration:none;margin-top:8px">🔧 Tes suara lengkap</a>
     <p class="note" style="margin-top:8px">${vs.length?'':'Belum ada suara Bahasa Indonesia di perangkat ini. '}Di iPhone, suara lebih natural bisa diunduh lewat Pengaturan → Aksesibilitas → Konten Lisan → Suara → Indonesia. Pilih versi "Enhanced/Ditingkatkan" bila ada.</p>
    </div>
    <div class="box"><h3>🎙️ Rekam Suara Sendiri</h3>
