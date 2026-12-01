@@ -1,6 +1,6 @@
 // Service worker Taman Ceria: simpan aplikasi agar bisa dibuka offline.
-const CACHE = 'taman-ceria-v16';
-const FILES = ['./', './index.html', './content.js', './lembar.js', './cerita.js', './manifest.json', './icon-192.png', './icon-512.png', './apple-touch-icon.png', './favicon-32.png'];
+const CACHE = 'taman-ceria-v17';
+const FILES = ['./', './index.html', './content.js', './lembar.js', './lembar2.js', './cerita.js', './manifest.json', './icon-192.png', './icon-512.png', './apple-touch-icon.png', './favicon-32.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)));
   self.skipWaiting();

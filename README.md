@@ -16,6 +16,15 @@ Aplikasi anak (PWA): dongeng, kisah Islami, buku belajar, games edukatif, video 
 Channel resmi bawaan (13): Nussa, Omar & Hana, Hafiz & Hafizah, Yufid Kids, Riko The Series, Learn with Zakaria, Kinderflix, BaLiTa, Bing, Uwa and Friends, Ms Rachel, Papa dan Cherryo, Pinkfong Indonesia, LooLoo Indonesia.
 Bisa dimatikan satu per satu di Panel Orang Tua → Video. Daftar ada di konstanta `CHANNELS` di `index.html`.
 
+## Fitur v1.6 — Lebih banyak worksheet & ide main
+- `lembar2.js` (file baru): 58 lembar kerja tambahan → total 103 lembar dalam 16 kategori, dengan label usia (1–2, 3–4, 5+ tahun) dan filter usia di aplikasi.
+  - Motorik halus: coret bebas, cap jari, gunting lurus/zigzag, gunting & tempel bayangan, cocokkan warna/bentuk.
+  - Literasi: susun huruf, huruf awal, huruf hilang, baca & pasangkan, pasangkan & lingkari hijaiyah.
+  - Matematika & logika: menulis angka 1–10, banyak-sedikit, pengurangan, jumlah sampai 10, puzzle, urutkan besar-kecil, sudoku gambar.
+  - Tema: Diriku & Tubuh, Rumah & Keluarga, Hewan & Tanaman, Kendaraan (angkot, bajaj, becak, unplugged coding), Alam & Cuaca, Kebutuhanku (pakaian, makanan sehat, Isi Piringku).
+- PDF per kategori baru: `lembar-motorik.pdf`, `lembar-diri.pdf`, `lembar-rumah.pdf`, `lembar-hewan.pdf`, `lembar-kendaraan.pdf`, `lembar-semesta.pdf`, `lembar-kebutuhan.pdf`.
+- Main di Dunia Nyata: 65 ide (dari 26), dikelompokkan: gerak, motorik halus, bahasa, berhitung & logika, sains, seni, kemandirian, sensorik, islami. Ada pilihan "Tampilkan semua usia".
+
 ## Fitur v1.5 — Suara natural di semua menu
 - Semua kalimat aplikasi (±2.500 kalimat: games, dongeng, kisah, buku, hafalan, Cerita Animasi) punya suara natural "kakak pencerita" yang pelan dan jelas, dibuat dengan TTS offline (Piper, suara id_ID news_tts) lalu disimpan di `suara-v1.json` + `suara-v1-1.mp3` … `suara-v1-9.mp3`.
 - Tidak bergantung pada suara bawaan iPhone. Suara HP hanya cadangan untuk kalimat yang belum punya klip.
