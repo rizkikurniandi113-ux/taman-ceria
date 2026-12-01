@@ -362,6 +362,7 @@ td,th{padding:7px 4px;border-bottom:1px solid #F1E9DE;text-align:left}
 
 <script src="content.js"></script>
 <script src="lembar.js"></script>
+<script src="lembar2.js"></script>
 <script src="cerita.js"></script>
 <script>
 /* =========================================================
@@ -630,7 +631,7 @@ const MILESTONE = {
 };
 
 // ---------- Catatan aktivitas (untuk laporan orang tua) ----------
-const APP_VERSION='1.5';
+const APP_VERSION='1.6';
 function act(type, val){
   const a=S.get('act',{}); const t=today(); const d=a[t]||(a[t]={v:{},done:0,stars:0,L:[],H:[],stk:0});
   if(type==='view'){ d.v[val]=(d.v[val]||0)+1; }
@@ -815,7 +816,7 @@ const PRIVACY_HTML=`<h3>🔒 Kebijakan Privasi</h3>
 
 
 // ---------- Lembar kerja: tampil & cetak ----------
-function lkCssOnce(){ if(!document.getElementById('lkcss')){ const st=document.createElement('style'); st.id='lkcss'; st.textContent=LK_CSS; document.head.appendChild(st); } }
+function lkCssOnce(){ if(!document.getElementById('lkcss')){ const st=document.createElement('style'); st.id='lkcss'; st.textContent=LK_CSS+(typeof LK_CSS2!=='undefined'?LK_CSS2:''); document.head.appendChild(st); } }
 function lkFit(){ requestAnimationFrame(()=>document.querySelectorAll('.lkfit').forEach(f=>{ const p=f.firstElementChild; if(p) p.style.transform=`scale(${f.clientWidth/793.7})`; })); }
 window.addEventListener('resize',()=>{ if(document.querySelector('.lkfit')) lkFit(); });
 function lkPrint(ids){
@@ -954,14 +955,16 @@ const VIEWS = {
 
  // ================= LEMBAR KERJA =================
  lembar(cat){
-  lkCssOnce(); cat=cat||'pra';
-  const list=lkSheets().filter(s=>s.cat===cat);
+  lkCssOnce(); cat=cat||'pra'; const usia=S.get('lkUsia','');
+  const list=lkSheets().filter(s=>s.cat===cat && (!usia||!s.age||s.age===usia));
   screen('Lembar Kerja','#40C057',`
    <p class="note" style="margin:0 4px 10px">Pilih lembar, lalu cetak di kertas A4 (atau simpan sebagai PDF). ${lkSheets().length} lembar tersedia.</p>
-   <div class="chips">${LK_CATS.map(c=>`<button class="chip ${c[0]===cat?'on':''}" data-c="${c[0]}">${c[1]} ${c[2]}</button>`).join('')}</div>
+   <div class="chips">${LK_AGES.map(a=>`<button class="chip ${a[0]===usia?'on':''}" data-u="${a[0]}">👶 ${a[1]}</button>`).join('')}</div>
+   <div class="chips">${LK_CATS.map(c=>{ const n=lkSheets().filter(s=>s.cat===c[0]&&(!usia||!s.age||s.age===usia)).length; return n?`<button class="chip ${c[0]===cat?'on':''}" data-c="${c[0]}">${c[1]} ${c[2]} <small>(${n})</small></button>`:''; }).join('')}</div>
    <button class="btn" id="lkall" style="width:100%;margin:4px 0 14px;background:#40C057">🖨️ Cetak semua ${list.length} lembar ${esc(LK_CATS.find(c=>c[0]===cat)[2])}</button>
-   <div class="lkgrid">${list.map(s=>`<button class="lkth" data-id="${s.id}"><div class="lkfit">${lkRender(s.id)}</div><b>${esc(s.title)}</b><small>${esc(s.sub||'')}</small></button>`).join('')}</div>`);
+   <div class="lkgrid">${list.map(s=>`<button class="lkth" data-id="${s.id}"><div class="lkfit">${lkRender(s.id)}</div><b>${esc(s.title)}</b><small>${esc(s.sub||'')}${s.age?' · '+esc(LK_AGES.find(a=>a[0]===s.age)[1]):''}</small></button>`).join('')}${list.length?'':'<p class="note">Belum ada lembar untuk usia ini di kategori ini. Pilih kategori lain.</p>'}</div>`);
   app.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>go('lembar',b.dataset.c));
+  app.querySelectorAll('[data-u]').forEach(b=>b.onclick=()=>{ S.set('lkUsia',b.dataset.u); go('lembar',cat); });
   app.querySelectorAll('[data-id]').forEach(b=>b.onclick=()=>go('lembarlihat',b.dataset.id));
   $('#lkall').onclick=()=>gate(()=>lkPrint(list.map(s=>s.id)));
   lkFit();
@@ -1225,13 +1228,17 @@ const VIEWS = {
  // ================= KARTU KEGIATAN =================
  kegiatan(idx){
   const m=ageMonths(); const age = m===null ? 18 : m;
-  let fit=KEGIATAN.map((k,i)=>[k,i]).filter(([k])=>age>=k.u[0]-3 && age<=k.u[1]);
+  const kat=S.get('kegKat',''), semua=S.get('kegSemua',false);
+  let fit=KEGIATAN.map((k,i)=>[k,i]).filter(([k])=>(semua||age>=k.u[0]-3 && age<=k.u[1]) && (!kat||k.k===kat));
+  if(!fit.length) fit=KEGIATAN.map((k,i)=>[k,i]).filter(([k])=>!kat||k.k===kat);
   if(!fit.length) fit=KEGIATAN.map((k,i)=>[k,i]);
   const doneSet=new Set(S.get('kegDone',[]));
   let cur = idx!==undefined ? +idx : fit[Math.floor(Math.random()*fit.length)][1];
   const k=KEGIATAN[cur];
   screen('Main di Dunia Nyata','#8B5CF6',`
-   <div class="note" style="text-align:center;margin-bottom:8px">Untuk dilakukan bersama Ayah/Bunda, tanpa layar${m!==null?` · sesuai usia ${m} bulan`:''}</div>
+   <div class="note" style="text-align:center;margin-bottom:8px">Untuk dilakukan bersama Ayah/Bunda, tanpa layar${m!==null&&!semua?` · sesuai usia ${m} bulan`:''} · ${KEGIATAN.length} ide</div>
+   <div class="chips"><button class="chip ${!kat?'on':''}" data-kk="">✨ Semua</button>${KEG_KAT.map(c=>`<button class="chip ${kat===c[0]?'on':''}" data-kk="${c[0]}">${c[1]} ${c[2]}</button>`).join('')}</div>
+   <label class="note" style="display:flex;gap:8px;align-items:center;margin:0 4px 10px"><input type="checkbox" id="ksemua" ${semua?'checked':''}> Tampilkan semua usia</label>
    <div class="kcard">
     <div class="ke">${k.e}</div><h2>${esc(k.t)}</h2>
     ${doneSet.has(cur)?'<div class="kdone">✅ Pernah dilakukan</div>':''}
@@ -1246,6 +1253,8 @@ const VIEWS = {
   $('#kn').onclick=()=>{ let n; do{ n=fit[Math.floor(Math.random()*fit.length)][1]; }while(n===cur && fit.length>1); go('kegiatan',n); };
   $('#kd').onclick=()=>{ const l=S.get('kegDone',[]); if(!l.includes(cur)) l.push(cur); S.set('kegDone',l); act('done'); act('view','🧩 '+k.t); confetti(); award(); setTimeout(()=>go('kegiatan',cur),1200); };
   app.querySelectorAll('[data-i]').forEach(b=>b.onclick=()=>go('kegiatan',b.dataset.i));
+  app.querySelectorAll('[data-kk]').forEach(b=>b.onclick=()=>{ S.set('kegKat',b.dataset.kk); go('kegiatan'); });
+  $('#ksemua').onchange=e=>{ S.set('kegSemua',e.target.checked); go('kegiatan'); };
  },
 
  // ================= BUKU STIKER =================
