@@ -16,6 +16,13 @@ Aplikasi anak (PWA): dongeng, kisah Islami, buku belajar, games edukatif, video 
 Channel resmi bawaan (13): Nussa, Omar & Hana, Hafiz & Hafizah, Yufid Kids, Riko The Series, Learn with Zakaria, Kinderflix, BaLiTa, Bing, Uwa and Friends, Ms Rachel, Papa dan Cherryo, Pinkfong Indonesia, LooLoo Indonesia.
 Bisa dimatikan satu per satu di Panel Orang Tua → Video. Daftar ada di konstanta `CHANNELS` di `index.html`.
 
+## Fitur v1.5 — Suara natural di semua menu
+- Semua kalimat aplikasi (±2.500 kalimat: games, dongeng, kisah, buku, hafalan, Cerita Animasi) punya suara natural "kakak pencerita" yang pelan dan jelas, dibuat dengan TTS offline (Piper, suara id_ID news_tts) lalu disimpan di `suara-v1.json` + `suara-v1-1.mp3` … `suara-v1-9.mp3`.
+- Tidak bergantung pada suara bawaan iPhone. Suara HP hanya cadangan untuk kalimat yang belum punya klip.
+- Film Seri Tunas (`tunas-2d-*.mp4`, `tunas-3d-*.mp4`) kini sudah berisi narasi suara.
+- Panel Orang Tua → Suara: tombol "Dengar suara natural" dan "Unduh semua suara (offline)".
+- `tes-suara.html`: halaman pemeriksaan suara HP.
+
 ## Fitur v1.4 — Film Seri Tunas di aplikasi
 - Menu 🌱 Cerita Animasi punya 3 pilihan: 🔊 Cerita Bergerak (animasi + suara HP), 🎬 Film 3D, 🎞️ Film Kartun.
 - Film: `tunas-3d-1.mp4` … `tunas-3d-6.mp4` dan `tunas-2d-1.mp4` … `tunas-2d-6.mp4` (720p, total ±23 MB). Narasi suara HP berjalan mengikuti film. Tombol 💾 menyimpan film ke HP agar bisa ditonton offline.
