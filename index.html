@@ -585,7 +585,7 @@ const MILESTONE = {
 };
 
 // ---------- Catatan aktivitas (untuk laporan orang tua) ----------
-const APP_VERSION='1.4.2';
+const APP_VERSION='1.4.3';
 function act(type, val){
   const a=S.get('act',{}); const t=today(); const d=a[t]||(a[t]={v:{},done:0,stars:0,L:[],H:[],stk:0});
   if(type==='view'){ d.v[val]=(d.v[val]||0)+1; }
@@ -2156,7 +2156,7 @@ const PTAB = {
     <label class="f" style="margin-top:8px">Suara<select id="vname"><option value="">Otomatis (terbaik)</option>${vs.map(v=>`<option ${v.name===pref.name?'selected':''}>${esc(v.name)}</option>`).join('')}</select></label>
     <label class="ms" style="margin-top:6px"><input type="checkbox" id="ajak" ${S.get('ajak',true)?'checked':''}><span><b>Ajak anak menirukan</b><br><span class="note">Gaya guru PAUD: "Ayo ikuti aku... Kucing!", lalu diberi jeda untuk menjawab dan dipuji.</span></span></label>
     <button class="btn" id="test" style="margin-top:10px">🔊 Coba suara</button>
-    <a class="btn ghost" href="tes-suara.html" target="_blank" style="display:block;text-align:center;text-decoration:none;margin-top:8px">🔧 Tes suara lengkap</a>
+    <a class="btn ghost" href="tes-suara.html" style="display:block;text-align:center;text-decoration:none;margin-top:8px">🔧 Tes suara lengkap</a>
     <p class="note" style="margin-top:8px">${vs.length?'':'Belum ada suara Bahasa Indonesia di perangkat ini. '}Di iPhone, suara lebih natural bisa diunduh lewat Pengaturan → Aksesibilitas → Konten Lisan → Suara → Indonesia. Pilih versi "Enhanced/Ditingkatkan" bila ada.</p>
    </div>
    <div class="box"><h3>🎙️ Rekam Suara Sendiri</h3>
@@ -2287,7 +2287,9 @@ function chart(g){
 // ---------- PWA: service worker (hanya saat di-hosting sendiri) ----------
 try{
   if('serviceWorker' in navigator && window.top===window.self && (location.protocol==='https:'||location.hostname==='localhost')){
-    navigator.serviceWorker.register('sw.js').catch(()=>{});
+    const hadCtl=!!navigator.serviceWorker.controller; let reloaded=false;
+    navigator.serviceWorker.addEventListener('controllerchange',()=>{ if(hadCtl&&!reloaded){ reloaded=true; location.reload(); } }); // versi baru langsung dipakai
+    navigator.serviceWorker.register('sw.js').then(r=>{ try{ r.update(); }catch(e){} }).catch(()=>{});
   }
 }catch(e){}
 
