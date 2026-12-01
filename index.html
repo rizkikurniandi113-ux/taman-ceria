@@ -417,39 +417,84 @@ let speakToken=0;
 const audioEl = new Audio();
 // say(): bagian berupa teks atau angka (jeda ms). Contoh: say(['Ini apa ya?', 1500, 'Kucing!'])
 let lastSpeakStart=0;
+// ===== Suara natural (klip MP3 buatan Taman Ceria, bisa offline) =====
+const VO={ idx:null, files:[], bufs:{}, raw:{}, ctx:null, src:null, loading:null };
+const fnv=s=>{ let h=0x811c9dc5; for(const b of new TextEncoder().encode(s)){ h^=b; h=Math.imul(h,0x01000193)>>>0; } return h.toString(16).padStart(8,'0'); };
+async function voCached(url){
+  try{ const c=await caches.open('taman-suara'); let r=await c.match(url); if(!r){ r=await fetch(url); if(!r.ok) throw 0; await c.put(url,r.clone()); } return r; }
+  catch(e){ return fetch(url); }
+}
+function voLoad(){ if(VO.loading) return VO.loading;
+  VO.loading=voCached('suara-v1.json').then(r=>r.json()).then(j=>{ VO.idx=j.c; VO.files=j.f; }).catch(()=>{ VO.loading=null; });
+  return VO.loading; }
+voLoad();
+function voCtx(){ if(!VO.ctx){ try{ VO.ctx=new (window.AudioContext||window.webkitAudioContext)(); }catch(e){} } if(VO.ctx&&VO.ctx.state!=='running'){ try{ VO.ctx.resume(); }catch(e){} } return VO.ctx; }
+async function voFile(fi){ if(!VO.raw[fi]) VO.raw[fi]=voCached(VO.files[fi]).then(r=>r.arrayBuffer()).catch(e=>{ delete VO.raw[fi]; throw e; }); return VO.raw[fi]; }
+async function voBuffer(key){
+  const e=VO.idx&&VO.idx[key]; if(!e) return null;
+  if(VO.bufs[key]) return VO.bufs[key];
+  const ab=await voFile(e[0]); const part=ab.slice(e[1],e[1]+e[2]);
+  const ctx=voCtx(); if(!ctx) return null;
+  const buf=await new Promise((res,rej)=>ctx.decodeAudioData(part,res,rej));
+  const ks=Object.keys(VO.bufs); if(ks.length>60) delete VO.bufs[ks[0]];
+  return VO.bufs[key]=buf;
+}
+// mainkan satu klip; resolve(true) bila berhasil diputar sampai selesai
+function voPlay(key, tok){
+  return new Promise(async res=>{
+    try{
+      const buf=await voBuffer(key); if(!buf||tok!==speakToken){ res(false); return; }
+      const ctx=voCtx(); const src=ctx.createBufferSource(); src.buffer=buf;
+      const g=ctx.createGain(); g.gain.value=1; src.connect(g); g.connect(ctx.destination);
+      VO.src=src; let done=false; const fin=ok=>{ if(done) return; done=true; res(ok); };
+      src.onended=()=>fin(true); lastSpeakStart=Date.now(); src.start();
+      setTimeout(()=>fin(true), buf.duration*1000+600);
+    }catch(e){ res(false); }
+  });
+}
+function voKeyFor(p){ if(typeof p==='object'){ if(p.lang&&p.lang.startsWith('en')){ const k=fnv('en:'+p.t); if(VO.idx&&VO.idx[k]) return k; } return p.alt?fnv(String(p.alt).trim()):null; } return fnv(p); }
 function say(parts, onEnd){
-    hush(); const tok=++speakToken;
+  hush(); const tok=++speakToken;
   const q=[]; (Array.isArray(parts)?parts:[parts]).forEach(p=>{ if(typeof p==='number'||(p&&typeof p==='object')) q.push(p); else sentences(p).forEach((s,k)=>{ if(k) q.push(320); q.push(s); }); });
   const pref=voicePref(); let i=0;
-  const next=()=>{
+  const next=async()=>{
     if(tok!==speakToken) return;
     if(i>=q.length){ onEnd&&onEnd(); return; }
     const p=q[i++];
     if(typeof p==='number'){ setTimeout(next,p); return; }
+    // 1) suara natural (klip)
+    if(S.get('natural',true)){
+      if(!VO.idx) await Promise.race([voLoad(), new Promise(r=>setTimeout(r,1500))]);
+      const k=voKeyFor(p);
+      if(k && VO.idx && VO.idx[k]){ const ok=await voPlay(k,tok); if(tok!==speakToken) return; if(ok){ setTimeout(next,200); return; } }
+    }
+    // 2) cadangan: suara bawaan HP
     try{
       let text=p, lang='id-ID', v=bestVoice();
       if(typeof p==='object'){ const fv=voiceFor(p.lang); if(fv){ text=p.t; lang=p.lang; v=fv; } else text=p.alt||p.t; }
       const mk=(withVoice)=>{ const u=new SpeechSynthesisUtterance(text);
         u.lang=lang; u.rate=lang==='id-ID'?pref.rate:Math.min(pref.rate,.75); u.pitch=lang==='id-ID'?pref.pitch:Math.min(pref.pitch,1.3);
         if(withVoice&&v) u.voice=v; return u; };
-      p=text;
       let done=false, started=false, retried=false; const fin=()=>{ if(done)return; done=true; setTimeout(next,220); };
       const go=(u)=>{ u.onstart=()=>{ started=true; lastSpeakStart=Date.now(); }; u.onend=fin;
-        // iOS: beberapa suara (Enhanced) gagal jika dipilih langsung -> ulangi dengan suara bawaan bahasa
         u.onerror=(ev)=>{ if(!started&&!retried&&v&&!(ev&&/interrupted|canceled/.test(ev.error))){ retried=true; try{ speechSynthesis.speak(mk(false)); return; }catch(e){} } fin(); };
         try{ speechSynthesis.resume(); }catch(e){} speechSynthesis.speak(u); };
-      setTimeout(fin, 1500 + p.length*150/pref.rate); // cadangan bila onend tidak terpanggil (iOS)
+      setTimeout(fin, 1500 + String(text).length*150/pref.rate);
       go(mk(true));
     }catch(e){ next(); }
   };
   next();
 }
-// iOS: suara baru boleh keluar setelah ada sentuhan pertama -> "buka kunci" mesin suara saat layar pertama kali disentuh
+// iOS: suara baru boleh keluar setelah ada sentuhan pertama -> "buka kunci" audio & mesin suara
 let speechUnlocked=false;
-function unlockSpeech(){ if(speechUnlocked) return; speechUnlocked=true; try{ speechSynthesis.cancel(); const u=new SpeechSynthesisUtterance(' '); u.volume=0; u.lang='id-ID'; speechSynthesis.speak(u); speechSynthesis.resume(); }catch(e){} }
+function unlockSpeech(){ voCtx(); if(VO.ctx){ try{ const b=VO.ctx.createBuffer(1,1,22050); const s=VO.ctx.createBufferSource(); s.buffer=b; s.connect(VO.ctx.destination); s.start(0); }catch(e){} }
+  if(speechUnlocked) return; speechUnlocked=true; try{ speechSynthesis.cancel(); const u=new SpeechSynthesisUtterance(' '); u.volume=0; u.lang='id-ID'; speechSynthesis.speak(u); speechSynthesis.resume(); }catch(e){} }
 ['touchend','click'].forEach(ev=>document.addEventListener(ev,unlockSpeech,{capture:true,passive:true}));
+// unduh semua suara di latar agar bisa offline
+async function voPrefetchAll(onProg){ await voLoad(); if(!VO.files.length) return false; let n=0; for(let fi=0; fi<VO.files.length; fi++){ try{ await voFile(fi); }catch(e){ return false; } n++; onProg&&onProg(n,VO.files.length); } S.set('voAll',1); return true; }
+setTimeout(()=>{ if(navigator.onLine!==false) voPrefetchAll().catch(()=>{}); }, 6000);
 const speak = t => say(t);
-function hush(){ speakToken++; try{ speechSynthesis.cancel(); }catch(e){} try{ audioEl.pause(); }catch(e){} }
+function hush(){ speakToken++; try{ speechSynthesis.cancel(); }catch(e){} try{ audioEl.pause(); }catch(e){} try{ if(VO.src){ VO.src.onended=null; VO.src.stop(); VO.src=null; } }catch(e){} }
 function playBlob(blob, onEnd){
   hush();
   try{ if(audioEl.src) URL.revokeObjectURL(audioEl.src); audioEl.src=URL.createObjectURL(blob); audioEl.onended=()=>onEnd&&onEnd(); audioEl.play().catch(()=>{}); }catch(e){}
@@ -585,7 +630,7 @@ const MILESTONE = {
 };
 
 // ---------- Catatan aktivitas (untuk laporan orang tua) ----------
-const APP_VERSION='1.4.3';
+const APP_VERSION='1.5';
 function act(type, val){
   const a=S.get('act',{}); const t=today(); const d=a[t]||(a[t]={v:{},done:0,stars:0,L:[],H:[],stk:0});
   if(type==='view'){ d.v[val]=(d.v[val]||0)+1; }
@@ -867,7 +912,7 @@ const VIEWS = {
  ceritavid(mode,i){
   i=+i||0; mode=mode==='2d'?'2d':'3d'; const ep=CER_EPS[i]; if(!ep){ go('cerita'); return; }
   const file=`tunas-${mode}-${i+1}.mp4`, key=`tunas/${mode}-${i+1}`, off=mode==='3d'?2.5:0;
-  const narOn=S.get('cerNarasi',true);
+  const narOn=S.get('cerNarasi',false);
   screen(esc(ep.t),ep.c,`<div class="cstage" style="background:#000"><video id="cv" playsinline controls autoplay preload="auto" style="width:100%;height:100%;object-fit:contain;background:#000"></video></div>
    <div class="cctl" style="flex-wrap:wrap"><button id="cnar" style="font-size:16px;font-weight:800">${narOn?'🔊 Narasi: nyala':'🔇 Narasi: mati'}</button><button id="csave" style="font-size:16px;font-weight:800">💾 Simpan offline</button>${CER_EPS[i+1]?`<button id="cnx2">⏭️</button>`:''}</div>
    <p class="note" id="cmsg" style="text-align:center;margin-top:8px"></p>`);
@@ -875,13 +920,13 @@ const VIEWS = {
   const v=$('#cv'); let url=null, saved=false, last=-1;
   const items=CER.timeline(ep).items;
   const sync=()=>{ const t=v.currentTime-off; last=-1; items.forEach((x,k)=>{ if(x.start<=t-0.2) last=k; }); };
-  v.addEventListener('timeupdate',()=>{ if(!S.get('cerNarasi',true)||v.paused) return; const t=v.currentTime-off; const k=last+1; if(items[k]&&t>=items[k].start&&t<items[k].start+items[k].dur){ last=k; say(items[k].text); } else if(items[k]&&t>=items[k].start+items[k].dur) sync(); });
+  v.addEventListener('timeupdate',()=>{ if(!S.get('cerNarasi',false)||v.paused) return; const t=v.currentTime-off; const k=last+1; if(items[k]&&t>=items[k].start&&t<items[k].start+items[k].dur){ last=k; say(items[k].text); } else if(items[k]&&t>=items[k].start+items[k].dur) sync(); });
   v.addEventListener('seeked',()=>{ hush(); sync(); }); v.addEventListener('pause',()=>hush());
   v.addEventListener('ended',()=>{ const sn=S.get('cerSeen',{}); sn[ep.id]=1; S.set('cerSeen',sn); act('done'); award(); });
   v.addEventListener('error',()=>{ if(!saved&&$('#cmsg')) $('#cmsg').textContent='⚠️ Film belum bisa diputar. Periksa internet, atau pastikan file '+file+' sudah diunggah ke repo.'; });
   const setSaveBtn=()=>{ const b=$('#csave'); if(b) b.textContent=saved?'🗑️ Hapus offline':'💾 Simpan offline'; };
   REC.get(key).then(b=>{ if(b){ saved=true; url=URL.createObjectURL(b); v.src=url; $('#cmsg').textContent='💾 Diputar dari HP (tanpa internet).'; } else v.src=file; setSaveBtn(); v.play().catch(()=>{}); }).catch(()=>{ v.src=file; });
-  $('#cnar').onclick=()=>{ const n=!S.get('cerNarasi',true); S.set('cerNarasi',n); $('#cnar').textContent=n?'🔊 Narasi: nyala':'🔇 Narasi: mati'; if(!n) hush(); else sync(); };
+  $('#cnar').onclick=()=>{ const n=!S.get('cerNarasi',false); S.set('cerNarasi',n); $('#cnar').textContent=n?'🔊 Narasi: nyala':'🔇 Narasi: mati'; if(!n) hush(); else sync(); };
   $('#csave').onclick=()=>gate(async()=>{
    if(saved){ await REC.del(key); saved=false; setSaveBtn(); $('#cmsg').textContent='Film dihapus dari HP.'; return; }
    $('#cmsg').textContent='⏳ Mengunduh film...';
@@ -2145,7 +2190,13 @@ const PTAB = {
   sel = sel || S.get('recSel','dongeng/'+DONGENG[0].id);
   const [sk,sid]=sel.split('/'); const st=(ALL.find(x=>x[0]===sk&&x[1].id===sid)||ALL[0])[1];
   $('#pc').innerHTML=`
-   <div class="box"><h3>Gaya Suara Narator</h3>
+   <div class="box"><h3>🌟 Suara Natural Taman Ceria</h3>
+    <label class="ms" style="margin-top:6px"><input type="checkbox" id="natural" ${S.get('natural',true)?'checked':''}><span><b>Pakai suara natural</b><br><span class="note">Suara kakak pencerita yang lembut dan pelan. Jalan tanpa internet setelah diunduh.</span></span></label>
+    <button class="btn" id="vtest" style="margin-top:10px">🔊 Dengar suara natural</button>
+    <button class="btn ghost" id="vdl" style="margin-top:8px">📥 Unduh semua suara (offline)</button>
+    <p class="note" id="vinfo" style="margin:8px 4px"></p>
+   </div>
+   <div class="box"><h3>Suara Cadangan (suara HP)</h3><p class="note" style="margin:0 0 8px">Dipakai jika kalimat belum punya suara natural.</p>
     <div class="row">
      <button class="btn ${pref.pitch>=1.5?'':'ghost'}" data-pre="anak">🧒 Anak ceria</button>
      <button class="btn ${pref.pitch<1.5&&pref.pitch>1.1?'':'ghost'}" data-pre="kakak">👧 Kakak lembut</button>
@@ -2171,6 +2222,11 @@ const PTAB = {
   $('#pitch').oninput=e=>{ $('#pv').textContent=(+e.target.value).toFixed(2); save({pitch:+e.target.value}); };
   $('#vname').onchange=e=>save({name:e.target.value});
   $('#ajak').onchange=e=>S.set('ajak',e.target.checked);
+  $('#natural').onchange=e=>{ S.set('natural',e.target.checked); };
+  const vinfo=()=>voLoad().then(()=>{ const n=VO.idx?Object.keys(VO.idx).length:0; $('#vinfo')&&( $('#vinfo').textContent = n? `✅ ${n} kalimat bersuara natural${S.get('voAll')?' · sudah tersimpan offline':''}.` : '⚠️ File suara belum ada di repo (suara-v1.json dan suara-v1-*.mp3).' ); });
+  vinfo();
+  $('#vtest').onclick=()=>{ S.set('natural',true); if($('#natural')) $('#natural').checked=true; say(['Halo, teman-teman!', 400, 'Ayo ikuti aku...', 300, 'Kucing!', 1500, 'Pintar!']); };
+  $('#vdl').onclick=()=>{ $('#vinfo').textContent='⏳ Mengunduh suara...'; voPrefetchAll((n,t)=>{ $('#vinfo').textContent=`⏳ Mengunduh suara ${n}/${t}...`; }).then(ok=>{ if(ok) vinfo(); else $('#vinfo').textContent='⚠️ Gagal mengunduh. Periksa internet.'; }); };
   $('#test').onclick=()=>{ const t0=Date.now(); const info=$('#testinfo')||(()=>{ const d=document.createElement('p'); d.id='testinfo'; d.className='note'; d.style.margin='8px 4px'; $('#test').after(d); return d; })();
    const v=bestVoice(); info.textContent='Suara dipakai: '+(v?v.name+' ('+v.lang+')':'bawaan HP')+'…';
    setTimeout(()=>{ if(lastSpeakStart<t0) info.innerHTML='⚠️ Suara tidak keluar. Cek: 1) tombol <b>senyap</b> di samping iPhone (matikan mode senyap), 2) volume HP, 3) pilih suara <b>Otomatis</b> lalu coba lagi, 4) tutup aplikasi sepenuhnya lalu buka lagi.'; else info.textContent='✅ Suara jalan: '+(v?v.name:'bawaan HP'); },2500);
